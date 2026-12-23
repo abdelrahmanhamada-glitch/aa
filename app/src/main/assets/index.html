@@ -91,8 +91,8 @@
     position: absolute;
     left: 0;
     top: 0;
-    bottom: 52px;
-    width: 38%;
+    bottom: 58px;
+    width: 32%;
     z-index: 5;
     display: flex;
     align-items: center;
@@ -242,6 +242,15 @@
   let ytPlayer = null;
   let ytApiLoaded = false;
   let ytPendingId = null;
+  let ytCurrentId = "";
+  let lastGoodTime = 0;
+
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    const r = String(s % 60).padStart(2, "0");
+    return m + ":" + r;
+  }
 
   function extractYouTubeId(url) {
     const s = (url || "").trim();
@@ -274,6 +283,7 @@
 
   function mediaSeek(sec) {
     const target = Math.max(0, Math.min(mediaDuration(), sec));
+    lastGoodTime = target;
     if (isYoutube && ytPlayer && typeof ytPlayer.seekTo === "function") {
       ytPlayer.seekTo(target, true);
     } else {
@@ -306,18 +316,20 @@
 
   function initYouTubePlayer(videoId) {
     isYoutube = true;
+    ytCurrentId = videoId;
+    lastGoodTime = 0;
     vid.pause();
     vid.style.display = "none";
     ytContainer.style.display = "block";
     btnYtClose.style.display = "inline-flex";
-    if (leftZone) leftZone.style.display = "none";
+    if (leftZone) leftZone.style.display = "flex";
     videoName = "yt_" + videoId;
     excelBtn.textContent = "💾 " + getVocab().length;
     lastSavedCsv = "";
     curIdx = -1;
 
     if (ytPlayer && typeof ytPlayer.loadVideoById === "function") {
-      ytPlayer.loadVideoById(videoId);
+      ytPlayer.loadVideoById({ videoId: videoId, startSeconds: 0 });
       return;
     }
 
@@ -350,6 +362,16 @@
             },
             onError: (ev) => {
               const code = ev && ev.data;
+              if (code === 5 && isYoutube && ytPlayer && ytCurrentId) {
+                const resumeAt = Math.max(0, lastGoodTime - 1);
+                deLine.innerHTML = '<span style="color:#FCD34D;font-size:13px;">Fehler 5 – stelle Minute ' + fmtTime(resumeAt) + ' wieder her...</span>';
+                setTimeout(() => {
+                  try {
+                    ytPlayer.loadVideoById({ videoId: ytCurrentId, startSeconds: resumeAt });
+                  } catch (e) {}
+                }, 600);
+                return;
+              }
               let msg = "YouTube-Fehler (" + code + ").";
               if (code === 101 || code === 150) {
                 msg = "Dieses Video erlaubt kein Einbetten (Fehler " + code + "). Bitte anderes Video wählen.";
@@ -686,27 +708,27 @@
   const lblDur = document.getElementById("lbl-dur");
   let isDraggingSeek = false;
 
-  function fmtTime(sec) {
-    const s = Math.max(0, Math.floor(sec || 0));
-    const m = Math.floor(s / 60);
-    const r = String(s % 60).padStart(2, "0");
-    return m + ":" + r;
+  function commitSeek() {
+    const target = Number(seekBar.value);
+    lastGoodTime = target;
+    mediaSeek(target);
+    isDraggingSeek = false;
   }
 
   seekBar.addEventListener("input", () => {
     isDraggingSeek = true;
     lblCur.textContent = fmtTime(Number(seekBar.value));
   });
-  seekBar.addEventListener("change", () => {
-    mediaSeek(Number(seekBar.value));
-    isDraggingSeek = false;
-  });
+  seekBar.addEventListener("change", commitSeek);
+  seekBar.addEventListener("touchend", commitSeek);
+  seekBar.addEventListener("pointerup", commitSeek);
 
   setInterval(() => {
     if (isDraggingSeek) return;
     const dur = mediaDuration();
     if (!Number.isFinite(dur) || dur <= 0 || dur >= 1e8) return;
     const cur = mediaTime();
+    if (cur > 1) lastGoodTime = cur;
     seekBar.max = dur;
     seekBar.value = cur;
     lblCur.textContent = fmtTime(cur);

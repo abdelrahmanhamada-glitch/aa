@@ -786,7 +786,13 @@
 </script>
 <script>
 window.onAutoSubtitles = function (lang, xml) {
-  if (!xml) return;
+  const deLine = document.getElementById("de-line");
+  if (!xml) {
+    if (lang === "de" && !document.getElementById("in-de")?.files?.length && deLine) {
+      deLine.innerHTML = '<span style="color:#FCD34D;font-size:13px;">Auto-CC nicht verfügbar – bitte .srt laden</span>';
+    }
+    return;
+  }
   const doc = new DOMParser().parseFromString(xml, "text/xml");
   const cues = [];
   doc.querySelectorAll("p, text").forEach(el => {
@@ -799,7 +805,12 @@ window.onAutoSubtitles = function (lang, xml) {
     const text = (el.textContent || "").replace(/\s+/g, " ").trim();
     if (text) cues.push({ start, end: start + dur, text });
   });
-  if (!cues.length) return;
+  if (!cues.length) {
+    if (lang === "de" && !document.getElementById("in-de")?.files?.length && deLine) {
+      deLine.innerHTML = '<span style="color:#FCD34D;font-size:13px;">Auto-CC nicht verfügbar – bitte .srt laden</span>';
+    }
+    return;
+  }
 
   const fmt = ms => {
     const h = String(Math.floor(ms / 3600000)).padStart(2, "0");

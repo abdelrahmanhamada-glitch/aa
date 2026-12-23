@@ -61,6 +61,20 @@
     text-align: center; overflow-y: auto; padding: 8px 6px 4px; line-height: 1.45;
   }
 
+  .seek-row {
+    flex: 0 0 auto; width: 100%;
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 8px; background: #0F172A;
+    border-top: 1px solid #24324F; direction: ltr;
+  }
+  .seek-row span {
+    font-size: 10px; color: #94A3B8; min-width: 34px;
+  }
+  #lbl-cur { text-align: right; }
+  #seek-bar {
+    flex: 1; accent-color: #38BDF8; height: 18px; margin: 0;
+  }
+
   .controls {
     flex: 0 0 auto; width: 100%; background: #0F172A; border-top: 1px solid #24324F;
     padding: 4px 4px calc(6px + env(safe-area-inset-bottom, 0px));
@@ -146,4 +160,662 @@
     ترجمة ألماني (.srt)
     <input id="in-de" type="file" accept="*/*" />
   </label>
-  <label
+  <label class="file-btn btn-ar" id="lbl-ar-btn">
+    ترجمة عربي (.srt)
+    <input id="in-ar" type="file" accept="*/*" />
+  </label>
+  <button id="btn-ar-clear" style="display:none;">إزالة عربي</button>
+  <button id="btn-excel" class="btn-save" title="Auto-Save Excel every 10s">💾 0</button>
+</div>
+
+<div class="yt-bar">
+  <input id="in-yt-url" type="url" placeholder="YouTube Link einfügen (z.B. https://youtu.be/...)" />
+  <button id="btn-yt-load" class="btn-yt">▶ YouTube</button>
+  <button id="btn-yt-close" style="display:none;">✕</button>
+</div>
+
+<div class="video-wrap">
+  <video id="vid" controls playsinline></video>
+  <div id="yt-player"></div>
+  <div id="left-replay-zone" class="left-replay-zone" title="Links tippen = Satz von Anfang">
+    <span class="left-replay-hint">↻ Satz</span>
+  </div>
+</div>
+
+<div class="sub-box">
+  <div id="de-line"><span style="color:#94A3B8;font-size:13px;">اختر فيديو وملف ترجمة (.srt)</span></div>
+  <div id="ar-line"></div>
+</div>
+
+<div class="seek-row">
+  <span id="lbl-cur">0:00</span>
+  <input id="seek-bar" type="range" min="0" max="100" value="0" step="0.1" />
+  <span id="lbl-dur">0:00</span>
+</div>
+
+<div class="controls">
+  <button id="btn-prev">⏮</button>
+  <button id="btn-back">-5s</button>
+  <button id="btn-play">▶ / ⏸</button>
+  <button id="btn-fwd">+5s</button>
+  <button id="btn-replay">↻</button>
+  <button id="btn-next">⏭</button>
+  <button id="btn-dm">A-</button>
+  <button id="btn-dp">A+</button>
+  <button id="btn-am">ع-</button>
+  <button id="btn-ap">ع+</button>
+  <button id="btn-om">-</button>
+  <span class="offset-lbl" id="lbl-off">0.0s</span>
+  <button id="btn-op">+</button>
+  <button id="btn-or">أصلي</button>
+</div>
+
+<div id="modal-bg">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <span id="m-word" style="direction:ltr;color:#38BDF8;font-weight:700;font-size:18px;"></span>
+      <button id="m-speak">🔊 نطق</button>
+    </div>
+    <div style="font-size:12px;color:#94A3B8;">معنى الكلمة بالعربي</div>
+    <input id="m-meaning" type="text" />
+    <div style="font-size:12px;color:#94A3B8;">الجملة بالألماني</div>
+    <textarea id="m-sent" rows="2" style="direction:ltr;"></textarea>
+    <div style="font-size:12px;color:#94A3B8;">ترجمة الجملة بالعربي</div>
+    <textarea id="m-ar" rows="2"></textarea>
+    <div class="m-actions">
+      <button id="m-close">إغلاق</button>
+      <button id="m-save" class="btn-green">حفظ + تشغيل</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const vid = document.getElementById("vid");
+  const ytContainer = document.getElementById("yt-player");
+  const inYtUrl = document.getElementById("in-yt-url");
+  const btnYtLoad = document.getElementById("btn-yt-load");
+  const btnYtClose = document.getElementById("btn-yt-close");
+  const leftZone = document.getElementById("left-replay-zone");
+
+  let isYoutube = false;
+  let ytPlayer = null;
+  let ytApiLoaded = false;
+  let ytPendingId = null;
+
+  function extractYouTubeId(url) {
+    const s = (url || "").trim();
+    if (!s) return "";
+    if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+    const patterns = [
+      /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/,
+      /[?&]v=([a-zA-Z0-9_-]{11})/
+    ];
+    for (const p of patterns) {
+      const m = s.match(p);
+      if (m && m[1]) return m[1];
+    }
+    return "";
+  }
+
+  function mediaTime() {
+    if (isYoutube && ytPlayer && typeof ytPlayer.getCurrentTime === "function") {
+      return Number(ytPlayer.getCurrentTime()) || 0;
+    }
+    return Number(vid.currentTime) || 0;
+  }
+
+  function mediaDuration() {
+    if (isYoutube && ytPlayer && typeof ytPlayer.getDuration === "function") {
+      return Number(ytPlayer.getDuration()) || 1e9;
+    }
+    return Number.isFinite(vid.duration) ? vid.duration : 1e9;
+  }
+
+  function mediaSeek(sec) {
+    const target = Math.max(0, Math.min(mediaDuration(), sec));
+    if (isYoutube && ytPlayer && typeof ytPlayer.seekTo === "function") {
+      ytPlayer.seekTo(target, true);
+    } else {
+      vid.currentTime = target;
+    }
+  }
+
+  function mediaIsPaused() {
+    if (isYoutube && ytPlayer && typeof ytPlayer.getPlayerState === "function") {
+      return ytPlayer.getPlayerState() !== 1;
+    }
+    return vid.paused;
+  }
+
+  function mediaPlay() {
+    if (isYoutube && ytPlayer && typeof ytPlayer.playVideo === "function") {
+      ytPlayer.playVideo();
+    } else {
+      vid.play().catch(() => {});
+    }
+  }
+
+  function mediaPause() {
+    if (isYoutube && ytPlayer && typeof ytPlayer.pauseVideo === "function") {
+      ytPlayer.pauseVideo();
+    } else {
+      vid.pause();
+    }
+  }
+
+  function initYouTubePlayer(videoId) {
+    isYoutube = true;
+    vid.pause();
+    vid.style.display = "none";
+    ytContainer.style.display = "block";
+    btnYtClose.style.display = "inline-flex";
+    if (leftZone) leftZone.style.display = "none";
+    videoName = "yt_" + videoId;
+    excelBtn.textContent = "💾 " + getVocab().length;
+    lastSavedCsv = "";
+    curIdx = -1;
+
+    if (ytPlayer && typeof ytPlayer.loadVideoById === "function") {
+      ytPlayer.loadVideoById(videoId);
+      return;
+    }
+
+    ytPendingId = videoId;
+    if (!ytApiLoaded) {
+      ytApiLoaded = true;
+      window.onYouTubeIframeAPIReady = () => {
+        if (!ytPendingId) return;
+        ytPlayer = new YT.Player("yt-player", {
+          width: "100%",
+          height: "100%",
+          videoId: ytPendingId,
+          playerVars: {
+            playsinline: 1,
+            rel: 0,
+            modestbranding: 1,
+            cc_load_policy: 1,
+            hl: "de",
+            origin: (window.location.origin && window.location.origin.startsWith("http")) ? window.location.origin : "https://www.abdoplayer.local",
+            widget_referrer: (window.location.href && window.location.href.startsWith("http")) ? window.location.href : "https://www.abdoplayer.local/"
+          },
+          events: {
+            onReady: (ev) => {
+              const iframe = ytContainer.querySelector("iframe");
+              if (iframe) {
+                iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+                iframe.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
+              }
+              ev.target.playVideo();
+            },
+            onError: (ev) => {
+              const code = ev && ev.data;
+              let msg = "YouTube-Fehler (" + code + ").";
+              if (code === 101 || code === 150) {
+                msg = "Dieses Video erlaubt kein Einbetten (Fehler " + code + "). Bitte anderes Video wählen.";
+              } else if (code === 153) {
+                msg = "Fehler 153: Bitte über https:// (GitHub Pages) oder die APK öffnen.";
+              }
+              deLine.innerHTML = '<span style="color:#FCA5A5;font-size:13px;">' + msg + '</span>';
+            }
+          }
+        });
+        ytPendingId = null;
+      };
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    } else if (window.YT && window.YT.Player) {
+      window.onYouTubeIframeAPIReady();
+    }
+  }
+
+  function closeYouTube() {
+    if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+    isYoutube = false;
+    ytContainer.style.display = "none";
+    vid.style.display = "block";
+    btnYtClose.style.display = "none";
+    if (leftZone) leftZone.style.display = "flex";
+  }
+
+  btnYtLoad.onclick = () => {
+    const id = extractYouTubeId(inYtUrl.value);
+    if (!id) {
+      deLine.innerHTML = '<span style="color:#FCA5A5;font-size:13px;">Ungültiger YouTube-Link!</span>';
+      return;
+    }
+    initYouTubePlayer(id);
+  };
+  inYtUrl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      btnYtLoad.click();
+    }
+  });
+  btnYtClose.onclick = closeYouTube;
+
+  const deLine = document.getElementById("de-line");
+  const arLine = document.getElementById("ar-line");
+  const excelBtn = document.getElementById("btn-excel");
+  const lblArBtn = document.getElementById("lbl-ar-btn");
+  const btnArClear = document.getElementById("btn-ar-clear");
+  const lblOff = document.getElementById("lbl-off");
+  const modalBg = document.getElementById("modal-bg");
+
+  let deEntries = [];
+  let arEntries = [];
+  let curIdx = -1;
+  let curArTxt = "";
+  let offsetMs = 0;
+  let deSize = 18;
+  let arSize = 16;
+  let videoName = "abdo_video";
+  let pausedByUs = false;
+  let currentWord = "";
+  let lastSavedCsv = "";
+  const arCache = new Map();
+
+  const TIME_RE = /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/;
+  const SENT_END_RE = /[.!?…]+["»”’)\]]*\s*$/;
+
+  function toMs(h, m, s, ms) {
+    return (Number(h)*3600 + Number(m)*60 + Number(s))*1000 + Number(ms.padEnd(3,"0").slice(0,3));
+  }
+
+  function parseSrt(raw, mergeSentences) {
+    const blocks = raw.replace(/\r/g, "").trim().split(/\n\s*\n/);
+    const out = [];
+    for (const b of blocks) {
+      const lines = b.split("\n").map(l => l.trim()).filter(Boolean);
+      const idx = lines.findIndex(l => TIME_RE.test(l));
+      if (idx === -1) continue;
+      const m = lines[idx].match(TIME_RE);
+      const text = lines.slice(idx + 1).join(" ").replace(/<[^>]+>|\{[^}]+\}/g, "").replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      out.push({ start: toMs(m[1],m[2],m[3],m[4]), end: toMs(m[5],m[6],m[7],m[8]), text });
+    }
+    out.sort((a,b) => a.start - b.start || a.end - b.end);
+    if (!mergeSentences || out.length <= 1) return out;
+
+    const merged = [];
+    let cur = { ...out[0] };
+    for (let i = 1; i < out.length; i++) {
+      const nxt = out[i];
+      const gap = nxt.start - cur.end;
+      const comb = (cur.text + " " + nxt.text).trim();
+      if (SENT_END_RE.test(cur.text) || gap > 2500 || comb.length > 180) {
+        merged.push(cur);
+        cur = { ...nxt };
+      } else {
+        cur.text = comb;
+        cur.end = Math.max(cur.end, nxt.end);
+      }
+    }
+    merged.push(cur);
+    return merged;
+  }
+
+  function getOfflineAr(tMs, rStart, rEnd) {
+    if (!arEntries.length) return "";
+    const hits = [];
+    for (const e of arEntries) {
+      if (rStart != null && rEnd != null) {
+        const overlap = Math.min(e.end, rEnd) - Math.max(e.start, rStart);
+        if (overlap > 120 || (e.start - 150 <= tMs && tMs <= e.end + 150)) hits.push(e.text);
+        if (e.start > rEnd + 300) break;
+      } else {
+        if (e.start <= tMs && tMs <= e.end) hits.push(e.text);
+        if (e.start > tMs + 100) break;
+      }
+    }
+    return [...new Set(hits)].join(" ").trim();
+  }
+
+  function storageKey() {
+    return "abdo_v3_vocab_" + videoName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 40);
+  }
+  function getVocab() {
+    try { return JSON.parse(localStorage.getItem(storageKey()) || "[]"); } catch { return []; }
+  }
+  function setVocab(list) {
+    try { localStorage.setItem(storageKey(), JSON.stringify(list)); } catch {}
+    excelBtn.textContent = "💾 " + list.length;
+  }
+  function csvEsc(v) {
+    return '"' + String(v ?? "").replace(/\r?\n/g, " ").replace(/"/g, '""') + '"';
+  }
+  function buildCsv(list) {
+    const head = ["الكلمة","المعنى بالعربي","الجملة بالألماني","ترجمة الجملة","الفيديو","التاريخ"];
+    const rows = [head.map(csvEsc).join(",")];
+    for (const x of list) {
+      rows.push([x.word, x.meaning, x.sentence, x.arSent, videoName, x.date].map(csvEsc).join(","));
+    }
+    return "\uFEFF" + rows.join("\r\n");
+  }
+  function syncExcel(force) {
+    const list = getVocab();
+    if (!list.length) return;
+    const csv = buildCsv(list);
+    if (!force && csv === lastSavedCsv) return;
+    lastSavedCsv = csv;
+    const fname = "abdo_v3_worte_" + videoName.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32) + ".csv";
+
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveVocabCsv === "function") {
+      try {
+        window.AndroidBridge.saveVocabCsv(csv, fname);
+        excelBtn.textContent = "Excel ✓ " + list.length;
+        setTimeout(() => { excelBtn.textContent = "💾 " + list.length; }, 1600);
+        return;
+      } catch {}
+    }
+    if (force) {
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  setInterval(() => syncExcel(false), 10000);
+  excelBtn.onclick = () => syncExcel(true);
+
+  async function translateFree(text) {
+    const clean = (text || "").trim();
+    if (!clean) return "";
+    if (arCache.has(clean)) return arCache.get(clean);
+    try {
+      const r = await fetch(`https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=de&tl=ar&q=${encodeURIComponent(clean)}`);
+      if (r.ok) {
+        const d = await r.json();
+        const s = Array.isArray(d) ? (typeof d[0] === "string" ? d.join(" ") : d[0]?.[0] || "") : "";
+        if (s.trim()) { arCache.set(clean, s.trim()); return s.trim(); }
+      }
+    } catch {}
+    try {
+      const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=ar&dt=t&q=${encodeURIComponent(clean)}`);
+      if (r.ok) {
+        const d = await r.json();
+        const s = (d?.[0] || []).map(p => p?.[0] || "").join("").trim();
+        if (s) { arCache.set(clean, s); return s; }
+      }
+    } catch {}
+    return "";
+  }
+
+  function applySizes() {
+    document.documentElement.style.setProperty("--de-size", deSize + "px");
+    document.documentElement.style.setProperty("--ar-size", arSize + "px");
+  }
+  applySizes();
+
+  document.getElementById("in-video").onchange = (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    closeYouTube();
+    videoName = f.name.replace(/\.[^.]+$/, "");
+    vid.src = URL.createObjectURL(f);
+    vid.play().catch(() => {});
+    excelBtn.textContent = "💾 " + getVocab().length;
+    lastSavedCsv = "";
+  };
+
+  document.getElementById("in-de").onchange = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    deEntries = parseSrt(await f.text(), true);
+    curIdx = -1;
+    deLine.innerHTML = `<span style="color:#38BDF8;font-size:13px;">DE: ${deEntries.length} جملة</span>`;
+  };
+
+  document.getElementById("in-ar").onchange = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    arEntries = parseSrt(await f.text(), false);
+    curIdx = -1; curArTxt = "";
+    lblArBtn.childNodes[0].textContent = `عربي أوفلاين ✓ (${arEntries.length}) `;
+    btnArClear.style.display = "inline-flex";
+  };
+
+  btnArClear.onclick = () => {
+    arEntries = []; curIdx = -1; curArTxt = "";
+    lblArBtn.childNodes[0].textContent = "ترجمة عربي (.srt) ";
+    btnArClear.style.display = "none";
+  };
+
+  function openModal(word, sentence, entry) {
+    if (!mediaIsPaused()) { mediaPause(); pausedByUs = true; }
+    currentWord = word;
+    document.getElementById("m-word").textContent = word;
+    document.getElementById("m-meaning").value = "...";
+    document.getElementById("m-sent").value = sentence;
+    const tMs = mediaTime() * 1000 + offsetMs;
+    const offAr = arEntries.length ? getOfflineAr(tMs, entry?.start, entry?.end) : (arCache.get(sentence) || "");
+    document.getElementById("m-ar").value = offAr || "...";
+    modalBg.classList.add("open");
+    translateFree(word).then(r => { document.getElementById("m-meaning").value = r; });
+    if (!offAr) translateFree(sentence).then(r => { document.getElementById("m-ar").value = r; });
+  }
+
+  document.getElementById("m-speak").onclick = () => {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(currentWord);
+    u.lang = "de-DE"; u.rate = 0.9;
+    speechSynthesis.speak(u);
+  };
+  document.getElementById("m-close").onclick = () => {
+    modalBg.classList.remove("open");
+    if (pausedByUs) { pausedByUs = false; mediaPlay(); }
+  };
+  document.getElementById("m-save").onclick = () => {
+    const list = getVocab();
+    const w = currentWord.trim();
+    if (w && !list.some(x => (x.word || "").toLowerCase() === w.toLowerCase())) {
+      list.push({
+        word: w,
+        meaning: document.getElementById("m-meaning").value.trim(),
+        sentence: document.getElementById("m-sent").value.trim(),
+        arSent: document.getElementById("m-ar").value.trim(),
+        date: new Date().toISOString().slice(0,16).replace("T"," "),
+      });
+      setVocab(list);
+      syncExcel(false);
+    }
+    modalBg.classList.remove("open");
+    if (pausedByUs) { pausedByUs = false; mediaPlay(); }
+  };
+
+  function tick() {
+    const tMs = mediaTime() * 1000 + offsetMs;
+    if (!deEntries.length && arEntries.length) {
+      const a = getOfflineAr(tMs);
+      if (a !== curArTxt) { curArTxt = a; arLine.textContent = a; }
+      return;
+    }
+    if (!deEntries.length) return;
+
+    let idx = -1;
+    for (let i = 0; i < deEntries.length; i++) {
+      if (deEntries[i].start <= tMs && tMs <= deEntries[i].end) { idx = i; break; }
+      if (deEntries[i].start > tMs) break;
+    }
+    if (idx === curIdx) {
+      if (idx !== -1 && arEntries.length) {
+        const e = deEntries[idx];
+        const a = getOfflineAr(tMs, e.start, e.end);
+        if (a !== curArTxt) { curArTxt = a; arLine.textContent = a; }
+      }
+      return;
+    }
+    curIdx = idx;
+    deLine.innerHTML = "";
+    if (idx === -1) { curArTxt = ""; arLine.textContent = ""; return; }
+
+    const entry = deEntries[idx];
+    for (const raw of entry.text.split(" ")) {
+      const clean = raw.replace(/^[^\wäöüÄÖÜß]+|[^\wäöüÄÖÜß]+$/g, "");
+      if (clean && /[a-zA-ZäöüÄÖÜß]/.test(clean)) {
+        const b = document.createElement("button");
+        b.className = "w-btn"; b.textContent = raw;
+        b.onclick = () => openModal(clean, entry.text, entry);
+        deLine.appendChild(b);
+      } else {
+        const s = document.createElement("span");
+        s.className = "w-punct"; s.textContent = raw;
+        deLine.appendChild(s);
+      }
+    }
+    if (arEntries.length) {
+      const a = getOfflineAr(tMs, entry.start, entry.end);
+      curArTxt = a; arLine.textContent = a;
+      return;
+    }
+    if (arCache.has(entry.text)) { arLine.textContent = arCache.get(entry.text); return; }
+    arLine.textContent = "...";
+    translateFree(entry.text).then(res => {
+      if (curIdx === idx && !arEntries.length) arLine.textContent = res;
+    });
+  }
+  setInterval(tick, 140);
+
+  const seekBar = document.getElementById("seek-bar");
+  const lblCur = document.getElementById("lbl-cur");
+  const lblDur = document.getElementById("lbl-dur");
+  let isDraggingSeek = false;
+
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    const r = String(s % 60).padStart(2, "0");
+    return m + ":" + r;
+  }
+
+  seekBar.addEventListener("input", () => {
+    isDraggingSeek = true;
+    lblCur.textContent = fmtTime(Number(seekBar.value));
+  });
+  seekBar.addEventListener("change", () => {
+    mediaSeek(Number(seekBar.value));
+    isDraggingSeek = false;
+  });
+
+  setInterval(() => {
+    if (isDraggingSeek) return;
+    const dur = mediaDuration();
+    if (!Number.isFinite(dur) || dur <= 0 || dur >= 1e8) return;
+    const cur = mediaTime();
+    seekBar.max = dur;
+    seekBar.value = cur;
+    lblCur.textContent = fmtTime(cur);
+    lblDur.textContent = fmtTime(dur);
+  }, 300);
+
+  document.getElementById("btn-play").onclick = () => mediaIsPaused() ? mediaPlay() : mediaPause();
+  document.getElementById("btn-back").onclick = () => { mediaSeek(mediaTime() - 5); };
+  document.getElementById("btn-fwd").onclick = () => { mediaSeek(mediaTime() + 5); };
+  function replayCurrentSentence() {
+    if (!deEntries.length) {
+      mediaSeek(mediaTime() - 3);
+    } else {
+      const t = mediaTime() * 1000 + offsetMs;
+      const chosen = deEntries.filter(e => e.start <= t).pop() || deEntries[0];
+      mediaSeek((chosen.start - offsetMs) / 1000);
+    }
+    if (leftZone) {
+      leftZone.classList.add("flash");
+      clearTimeout(leftZone._t);
+      leftZone._t = setTimeout(() => leftZone.classList.remove("flash"), 450);
+    }
+  }
+  document.getElementById("btn-replay").onclick = replayCurrentSentence;
+
+  if (leftZone) {
+    leftZone.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      replayCurrentSentence();
+    });
+  }
+  document.getElementById("btn-prev").onclick = () => {
+    if (!deEntries.length) return;
+    const t = mediaTime() * 1000 + offsetMs;
+    const prev = deEntries.filter(e => e.start < t - 350).pop();
+    if (prev) mediaSeek((prev.start - offsetMs) / 1000);
+  };
+  document.getElementById("btn-next").onclick = () => {
+    if (!deEntries.length) return;
+    const t = mediaTime() * 1000 + offsetMs;
+    const nxt = deEntries.find(e => e.start > t + 50);
+    if (nxt) mediaSeek((nxt.start - offsetMs) / 1000);
+  };
+  document.getElementById("btn-dm").onclick = () => { deSize = Math.max(12, deSize - 2); applySizes(); };
+  document.getElementById("btn-dp").onclick = () => { deSize = Math.min(34, deSize + 2); applySizes(); };
+  document.getElementById("btn-am").onclick = () => { arSize = Math.max(12, arSize - 2); applySizes(); };
+  document.getElementById("btn-ap").onclick = () => { arSize = Math.min(34, arSize + 2); applySizes(); };
+  document.getElementById("btn-om").onclick = () => { offsetMs -= 250; lblOff.textContent = (offsetMs/1000).toFixed(1) + "s"; curIdx = -1; };
+  document.getElementById("btn-op").onclick = () => { offsetMs += 250; lblOff.textContent = (offsetMs/1000).toFixed(1) + "s"; curIdx = -1; };
+  document.getElementById("btn-or").onclick = () => { offsetMs = 0; lblOff.textContent = "0.0s"; curIdx = -1; };
+
+  excelBtn.textContent = "💾 " + getVocab().length;
+})();
+</script>
+<script>
+window.onAutoSubtitles = function (lang, xml) {
+  if (!xml) return;
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  const cues = [];
+  doc.querySelectorAll("p, text").forEach(el => {
+    const start = el.hasAttribute("t")
+      ? parseInt(el.getAttribute("t"), 10)
+      : Math.round(parseFloat(el.getAttribute("start") || "0") * 1000);
+    const dur = el.hasAttribute("d")
+      ? parseInt(el.getAttribute("d"), 10)
+      : Math.round(parseFloat(el.getAttribute("dur") || "2") * 1000);
+    const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (text) cues.push({ start, end: start + dur, text });
+  });
+  if (!cues.length) return;
+
+  const fmt = ms => {
+    const h = String(Math.floor(ms / 3600000)).padStart(2, "0");
+    const m = String(Math.floor((ms % 3600000) / 60000)).padStart(2, "0");
+    const s = String(Math.floor((ms % 60000) / 1000)).padStart(2, "0");
+    const z = String(ms % 1000).padStart(3, "0");
+    return `${h}:${m}:${s},${z}`;
+  };
+  const srt = cues.map((c, i) => `${i + 1}\n${fmt(c.start)} --> ${fmt(c.end)}\n${c.text}`).join("\n\n");
+
+  const inputId = lang === "ar" ? "in-ar" : "in-de";
+  const inputEl = document.getElementById(inputId);
+  if (inputEl && inputEl.files && inputEl.files.length > 0) return;
+
+  const dt = new DataTransfer();
+  dt.items.add(new File([srt], `auto_${lang}.srt`, { type: "text/plain" }));
+  if (inputEl) {
+    inputEl.files = dt.files;
+    inputEl.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+};
+
+const origYtBtn = document.querySelector(".yt-bar button");
+if (origYtBtn) {
+  origYtBtn.addEventListener("click", () => {
+    const raw = (document.getElementById("in-yt-url")?.value || "").trim();
+    const m = raw.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
+    if (!m || !window.AndroidBridge?.fetchYouTubeSubtitles) return;
+    setTimeout(() => {
+      if (!document.getElementById("in-de")?.files?.length) {
+        window.AndroidBridge.fetchYouTubeSubtitles(m[1], "de");
+      }
+      if (!document.getElementById("in-ar")?.files?.length) {
+        window.AndroidBridge.fetchYouTubeSubtitles(m[1], "ar");
+      }
+    }, 800);
+  });
+}
+</script>
+</body>
+</html>

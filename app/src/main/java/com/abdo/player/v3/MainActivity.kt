@@ -19,7 +19,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -72,6 +75,43 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun fetchYouTubeSubtitles(videoId: String, lang: String) {
+            Thread {
+                try {
+                    val urls = listOf(
+                        "https://www.youtube.com/api/timedtext?v=$videoId&lang=$lang&fmt=srv3",
+                        "https://www.youtube.com/api/timedtext?v=$videoId&lang=$lang&kind=asr&fmt=srv3"
+                    )
+                    var xmlText = ""
+                    for (u in urls) {
+                        val conn = URL(u).openConnection() as HttpURLConnection
+                        conn.setRequestProperty(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
+                        )
+                        conn.connectTimeout = 8000
+                        conn.readTimeout = 8000
+                        if (conn.responseCode == 200) {
+                            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                            if (body.contains("<text") || body.contains("<p ")) {
+                                xmlText = body
+                                break
+                            }
+                        }
+                    }
+                    val safeXml = JSONObject.quote(xmlText)
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onAutoSubtitles && window.onAutoSubtitles('$lang', $safeXml);", null)
+                    }
+                } catch (_: Exception) {
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onAutoSubtitles && window.onAutoSubtitles('$lang', '');", null)
+                    }
+                }
+            }.start()
         }
     }
 

@@ -30,35 +30,53 @@
   .btn-save { background: #064E3B; border-color: #10B981; color: #A7F3D0; }
   input[type="file"] { display: none; }
 
+  .yt-bar {
+    display: flex; gap: 4px; padding: 4px 6px; background: #0F172A;
+    border-bottom: 1px solid #24324F; align-items: center; flex: 0 0 auto; direction: ltr;
+  }
+  .yt-bar input {
+    flex: 1 1 auto; min-width: 0; background: #0B1220; color: #F8FAFC;
+    border: 1px solid #2B3B5E; border-radius: 5px; padding: 5px 8px;
+    font-size: 12px; outline: none;
+  }
+  .yt-bar input:focus { border-color: #38BDF8; }
+  .btn-yt { background: #7F1D1D; border-color: #EF4444; color: #FEE2E2; }
+
+  /* Video bewusst kompakt (ca. max. 38% Höhe), damit mehr Platz für Sätze & Übersetzung bleibt */
   .video-wrap {
-    flex: 1 1 0; min-height: 120px; width: 100%; background: #000; position: relative;
+    flex: 0 0 36dvh; height: 36dvh; max-height: 40dvh; min-height: 160px;
+    width: 100%; background: #000; position: relative;
     display: flex; align-items: center; justify-content: center; overflow: hidden;
   }
   video { width: 100%; height: 100%; max-height: 100%; object-fit: contain; display: block; }
+  #yt-player { width: 100%; height: 100%; display: none; }
+  #yt-player iframe { width: 100%; height: 100%; border: 0; }
 
+  /* Untertitel-Bereich nimmt den restlichen Bildschirmplatz ein und scrollt sauber */
   .sub-box {
-    flex: 0 0 auto; min-height: 210px; max-height: 46dvh; width: 100%; background: #111A2E;
+    flex: 1 1 auto; min-height: 0; width: 100%; background: #111A2E;
     border-top: 1px solid #24324F; display: flex; flex-direction: column;
-    padding: 10px 10px; gap: 8px; overflow: hidden;
+    padding: 8px 10px; gap: 6px; overflow: hidden;
   }
   #de-line {
-    flex: 1 1 0; min-height: 100px; display: flex; flex-wrap: wrap; justify-content: center;
-    align-content: center; align-items: center; gap: 6px 6px; padding: 4px 2px;
-    direction: ltr; text-align: center; overflow-y: auto;
+    flex: 1 1 55%; min-height: 0; display: flex; flex-wrap: wrap; justify-content: center;
+    align-content: flex-start; align-items: center; gap: 5px 5px; padding: 6px 4px;
+    direction: ltr; text-align: center; overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
   .w-btn {
-    background: transparent; border: 1px solid transparent; padding: 3px 6px;
-    font-size: var(--de-size, 18px); font-weight: 600; color: #F8FAFC;
+    background: transparent; border: 1px solid transparent; padding: 2px 5px;
+    font-size: var(--de-size, 17px); font-weight: 600; color: #F8FAFC;
     border-radius: 6px; line-height: 1.35;
   }
   .w-btn:active { background: #1E3A5F; color: #38BDF8; }
-  .w-punct { font-size: var(--de-size, 18px); color: #CBD5E1; }
+  .w-punct { font-size: var(--de-size, 17px); color: #CBD5E1; }
   #ar-line {
-    flex: 0 0 auto; min-height: 88px; max-height: 20dvh;
+    flex: 1 1 45%; min-height: 0;
     border-top: 1px solid rgba(148,163,184,0.22);
-    display: flex; align-items: center; justify-content: center;
+    display: flex; align-items: flex-start; justify-content: center;
     color: #FCD34D; font-size: var(--ar-size, 16px); font-weight: 500;
-    text-align: center; overflow-y: auto; padding: 8px 6px 4px; line-height: 1.45;
+    text-align: center; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 8px 6px 4px; line-height: 1.5;
   }
 
   .seek-row {
@@ -72,7 +90,7 @@
   }
   #lbl-cur { text-align: right; }
   #seek-bar {
-    flex: 1; accent-color: #38BDF8; height: 18px; margin: 0;
+    flex: 1; accent-color: #38BDF8; height: 22px; margin: 0;
   }
 
   .controls {
@@ -84,8 +102,8 @@
   .controls button {
     padding: 4px 6px;
     font-size: 10px;
-    min-height: 20px;
-    min-width: 22px;
+    min-height: 22px;
+    min-width: 24px;
   }
   .left-replay-zone {
     position: absolute;
@@ -103,12 +121,12 @@
   }
   .left-replay-hint {
     opacity: 0;
-    background: rgba(15, 23, 42, 0.78);
+    background: rgba(15, 23, 42, 0.85);
     color: #38BDF8;
-    border: 1px solid rgba(56, 189, 248, 0.6);
+    border: 1px solid rgba(56, 189, 248, 0.7);
     border-radius: 999px;
-    padding: 8px 12px;
-    font-size: 14px;
+    padding: 6px 10px;
+    font-size: 13px;
     font-weight: 700;
     transition: opacity 0.2s ease;
     pointer-events: none;
@@ -133,20 +151,6 @@
   }
   .m-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
   .btn-green { background: #10B981; color: #042419; border: none; font-weight: 700; }
-
-  .yt-bar {
-    display: flex; gap: 4px; padding: 4px 6px; background: #0F172A;
-    border-bottom: 1px solid #24324F; align-items: center; flex: 0 0 auto; direction: ltr;
-  }
-  .yt-bar input {
-    flex: 1 1 auto; min-width: 0; background: #0B1220; color: #F8FAFC;
-    border: 1px solid #2B3B5E; border-radius: 5px; padding: 5px 8px;
-    font-size: 12px; outline: none;
-  }
-  .yt-bar input:focus { border-color: #38BDF8; }
-  .btn-yt { background: #7F1D1D; border-color: #EF4444; color: #FEE2E2; }
-  #yt-player { width: 100%; height: 100%; display: none; }
-  #yt-player iframe { width: 100%; height: 100%; border: 0; }
 </style>
 </head>
 <body>
@@ -177,8 +181,8 @@
 <div class="video-wrap">
   <video id="vid" controls playsinline></video>
   <div id="yt-player"></div>
-  <div id="left-replay-zone" class="left-replay-zone" title="Links tippen = Satz von Anfang">
-    <span class="left-replay-hint">↻ Satz</span>
+  <div id="left-replay-zone" class="left-replay-zone" title="Links tippen = Satz zurück (1x aktuell, 2x vorheriger, 3x vorvorheriger)">
+    <span class="left-replay-hint" id="left-replay-hint">↻ Satz</span>
   </div>
 </div>
 
@@ -237,6 +241,7 @@
   const btnYtLoad = document.getElementById("btn-yt-load");
   const btnYtClose = document.getElementById("btn-yt-close");
   const leftZone = document.getElementById("left-replay-zone");
+  const leftHint = document.getElementById("left-replay-hint");
 
   let isYoutube = false;
   let ytPlayer = null;
@@ -244,6 +249,12 @@
   let ytPendingId = null;
   let ytCurrentId = "";
   let lastGoodTime = 0;
+  let isRecovering = false;
+
+  // Für Mehrfach-Klick auf die linke Video-Seite (1x, 2x, 3x ...)
+  let tapStepCount = 0;
+  let tapAnchorIdx = -1;
+  let lastTapAt = 0;
 
   function fmtTime(sec) {
     const s = Math.max(0, Math.floor(sec || 0));
@@ -282,8 +293,9 @@
   }
 
   function mediaSeek(sec) {
-    const target = Math.max(0, Math.min(mediaDuration(), sec));
-    lastGoodTime = target;
+    const dur = mediaDuration();
+    const target = Math.max(0, Math.min(dur >= 1e8 ? sec : dur, sec));
+    if (target >= 0) lastGoodTime = target;
     if (isYoutube && ytPlayer && typeof ytPlayer.seekTo === "function") {
       ytPlayer.seekTo(target, true);
     } else {
@@ -318,6 +330,7 @@
     isYoutube = true;
     ytCurrentId = videoId;
     lastGoodTime = 0;
+    isRecovering = false;
     vid.pause();
     vid.style.display = "none";
     ytContainer.style.display = "block";
@@ -362,14 +375,16 @@
             },
             onError: (ev) => {
               const code = ev && ev.data;
-              if (code === 5 && isYoutube && ytPlayer && ytCurrentId) {
+              if (code === 5 && isYoutube && ytPlayer && ytCurrentId && !isRecovering) {
+                isRecovering = true;
                 const resumeAt = Math.max(0, lastGoodTime - 1);
-                deLine.innerHTML = '<span style="color:#FCD34D;font-size:13px;">Fehler 5 – stelle Minute ' + fmtTime(resumeAt) + ' wieder her...</span>';
+                deLine.innerHTML = '<span style="color:#FCD34D;font-size:13px;">Fehler 5 – stelle ' + fmtTime(resumeAt) + ' wieder her...</span>';
                 setTimeout(() => {
                   try {
                     ytPlayer.loadVideoById({ videoId: ytCurrentId, startSeconds: resumeAt });
                   } catch (e) {}
-                }, 600);
+                  setTimeout(() => { isRecovering = false; }, 2000);
+                }, 700);
                 return;
               }
               let msg = "YouTube-Fehler (" + code + ").";
@@ -430,7 +445,7 @@
   let curIdx = -1;
   let curArTxt = "";
   let offsetMs = 0;
-  let deSize = 18;
+  let deSize = 17;
   let arSize = 16;
   let videoName = "abdo_video";
   let pausedByUs = false;
@@ -709,10 +724,11 @@
   let isDraggingSeek = false;
 
   function commitSeek() {
+    if (!isDraggingSeek) return;
     const target = Number(seekBar.value);
+    isDraggingSeek = false;
     lastGoodTime = target;
     mediaSeek(target);
-    isDraggingSeek = false;
   }
 
   seekBar.addEventListener("input", () => {
@@ -724,7 +740,7 @@
   seekBar.addEventListener("pointerup", commitSeek);
 
   setInterval(() => {
-    if (isDraggingSeek) return;
+    if (isDraggingSeek || isRecovering) return;
     const dur = mediaDuration();
     if (!Number.isFinite(dur) || dur <= 0 || dur >= 1e8) return;
     const cur = mediaTime();
@@ -738,29 +754,54 @@
   document.getElementById("btn-play").onclick = () => mediaIsPaused() ? mediaPlay() : mediaPause();
   document.getElementById("btn-back").onclick = () => { mediaSeek(mediaTime() - 5); };
   document.getElementById("btn-fwd").onclick = () => { mediaSeek(mediaTime() + 5); };
-  function replayCurrentSentence() {
+
+  function currentSentenceIndex() {
+    const t = mediaTime() * 1000 + offsetMs;
+    for (let i = deEntries.length - 1; i >= 0; i--) {
+      if (deEntries[i].start <= t) return i;
+    }
+    return 0;
+  }
+
+  function showReplayHint(text) {
+    if (!leftZone) return;
+    if (leftHint) leftHint.textContent = text;
+    leftZone.classList.add("flash");
+    clearTimeout(leftZone._t);
+    leftZone._t = setTimeout(() => leftZone.classList.remove("flash"), 550);
+  }
+
+  function replaySentenceMultiStep() {
     if (!deEntries.length) {
       mediaSeek(mediaTime() - 3);
+      showReplayHint("↻ -3s");
+      return;
+    }
+    const now = Date.now();
+    if (now - lastTapAt > 1500) {
+      tapStepCount = 0;
+      tapAnchorIdx = currentSentenceIndex();
     } else {
-      const t = mediaTime() * 1000 + offsetMs;
-      const chosen = deEntries.filter(e => e.start <= t).pop() || deEntries[0];
-      mediaSeek((chosen.start - offsetMs) / 1000);
+      tapStepCount += 1;
     }
-    if (leftZone) {
-      leftZone.classList.add("flash");
-      clearTimeout(leftZone._t);
-      leftZone._t = setTimeout(() => leftZone.classList.remove("flash"), 450);
-    }
+    lastTapAt = now;
+
+    const targetIdx = Math.max(0, tapAnchorIdx - tapStepCount);
+    const chosen = deEntries[targetIdx];
+    mediaSeek((chosen.start - offsetMs) / 1000);
+    showReplayHint(tapStepCount === 0 ? "↻ Satz" : "↻ -" + tapStepCount + (tapStepCount === 1 ? " Satz" : " Sätze"));
   }
-  document.getElementById("btn-replay").onclick = replayCurrentSentence;
+
+  document.getElementById("btn-replay").onclick = replaySentenceMultiStep;
 
   if (leftZone) {
     leftZone.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      replayCurrentSentence();
+      replaySentenceMultiStep();
     });
   }
+
   document.getElementById("btn-prev").onclick = () => {
     if (!deEntries.length) return;
     const t = mediaTime() * 1000 + offsetMs;

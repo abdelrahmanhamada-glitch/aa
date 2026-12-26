@@ -19,6 +19,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -81,27 +82,70 @@ class MainActivity : AppCompatActivity() {
         fun fetchYouTubeSubtitles(videoId: String, lang: String) {
             Thread {
                 try {
-                    val urls = listOf(
-                        "https://www.youtube.com/api/timedtext?v=$videoId&lang=$lang&fmt=srv3",
-                        "https://www.youtube.com/api/timedtext?v=$videoId&lang=$lang&kind=asr&fmt=srv3"
+                    val watchUrl = URL("https://www.youtube.com/watch?v=$videoId&hl=de")
+                    val pageConn = watchUrl.openConnection() as HttpURLConnection
+                    pageConn.setRequestProperty(
+                        "User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                     )
-                    var xmlText = ""
-                    for (u in urls) {
-                        val conn = URL(u).openConnection() as HttpURLConnection
-                        conn.setRequestProperty(
-                            "User-Agent",
-                            "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
-                        )
-                        conn.connectTimeout = 8000
-                        conn.readTimeout = 8000
-                        if (conn.responseCode == 200) {
-                            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
-                            if (body.contains("<text") || body.contains("<p ")) {
-                                xmlText = body
+                    pageConn.setRequestProperty("Accept-Language", "de-DE,de;q=0.9,en;q=0.8")
+                    pageConn.connectTimeout = 10000
+                    pageConn.readTimeout = 10000
+
+                    val html = if (pageConn.responseCode == 200) {
+                        pageConn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                    } else {
+                        ""
+                    }
+
+                    var trackUrl = ""
+                    val regex = Regex("\"captionTracks\":(\\[.*?\\])")
+                    val match = regex.find(html)
+                    if (match != null) {
+                        val tracksJson = JSONArray(match.groupValues[1])
+                        var fallbackUrl = ""
+                        for (i in 0 until tracksJson.length()) {
+                            val obj = tracksJson.getJSONObject(i)
+                            val code = obj.optString("languageCode", "")
+                            val base = obj.optString("baseUrl", "")
+                            if (code == lang && base.isNotBlank()) {
+                                trackUrl = base
                                 break
                             }
+                            if (code.startsWith(lang) && fallbackUrl.isBlank() && base.isNotBlank()) {
+                                fallbackUrl = base
+                            }
                         }
+                        if (trackUrl.isBlank()) trackUrl = fallbackUrl
                     }
+
+                    val candidates = mutableListOf<String>()
+                    if (trackUrl.isNotBlank()) {
+                        candidates.add(if (trackUrl.contains("fmt=")) trackUrl else "$trackUrl&fmt=srv3")
+                    }
+                    candidates.add("https://www.youtube.com/api/timedtext?v=$videoId&lang=$lang&fmt=srv3")
+                    candidates.add("https://www.youtube.com/api/timedtext?v=$videoId&lang=$lang&kind=asr&fmt=srv3")
+
+                    var xmlText = ""
+                    for (u in candidates) {
+                        try {
+                            val conn = URL(u).openConnection() as HttpURLConnection
+                            conn.setRequestProperty(
+                                "User-Agent",
+                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                            )
+                            conn.connectTimeout = 8000
+                            conn.readTimeout = 8000
+                            if (conn.responseCode == 200) {
+                                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                                if (body.contains("<text") || body.contains("<p ")) {
+                                    xmlText = body
+                                    break
+                                }
+                            }
+                        } catch (_: Exception) {}
+                    }
+
                     val safeXml = JSONObject.quote(xmlText)
                     runOnUiThread {
                         webView.evaluateJavascript("window.onAutoSubtitles && window.onAutoSubtitles('$lang', $safeXml);", null)
